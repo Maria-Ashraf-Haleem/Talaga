@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_styles.dart';
 import '../../../shopping/data/shopping_repository.dart';
+import '../../../shopping/domain/models/shopping_item.dart';
 
 class AlertsActivityScreen extends StatefulWidget {
   final VoidCallback? onBackToHome;
@@ -17,6 +18,7 @@ class AlertsActivityScreen extends StatefulWidget {
 }
 
 class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
+  final ShoppingRepository _shoppingRepo = ShoppingRepository();
   String _selectedFilter = 'All';
 
   final List<String> _filters = const [
@@ -26,38 +28,48 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
     'Expired',
   ];
 
-  final List<_AlertItemData> _allAlerts = const [
-    _AlertItemData(
+  final List<_AlertItemData> _allAlerts = [
+    const _AlertItemData(
       category: 'Low Stock',
-      title: 'Low stock',
-      line1: 'Milk is running low',
-      line2: 'Only 1 left',
+      itemName: 'Milk',
+      title: 'Low Stock Alert',
+      line1: 'Milk is running low in the fridge',
+      line2: 'Only 1 liter left',
       timeAgo: '2 hours ago',
       icon: Icons.warning_amber_rounded,
-      iconBoxColor: Color(0xFFF59E0B),
-      cardBgColor: Color(0xFFFFFBEB),
+      accentColor: Color(0xFFF59E0B),
+      badgeBgColor: Color(0xFFFFFBEB),
     ),
-    _AlertItemData(
+    const _AlertItemData(
       category: 'Expiring',
+      itemName: 'Cheese',
       title: 'Expiring Soon',
       line1: 'Cheese expires in 3 days',
-      line2: 'Oct 18, 2026',
+      line2: 'Use before Oct 29, 2026',
       timeAgo: '5 hours ago',
       icon: Icons.event_busy_rounded,
-      iconBoxColor: Color(0xFFEA580C),
-      cardBgColor: Color(0xFFFFF7ED),
+      accentColor: Color(0xFFEA580C),
+      badgeBgColor: Color(0xFFFFF7ED),
     ),
-    _AlertItemData(
+    const _AlertItemData(
       category: 'Expired',
+      itemName: 'Yogurt',
       title: 'Expired Item',
       line1: 'Yogurt has expired',
-      line2: 'Oct 10, 2026',
+      line2: 'Expired on Oct 24, 2026',
       timeAgo: '1 day ago',
       icon: Icons.error_outline_rounded,
-      iconBoxColor: Color(0xFFDC2626),
-      cardBgColor: Color(0xFFFEF2F2),
+      accentColor: Color(0xFFDC2626),
+      badgeBgColor: Color(0xFFFEF2F2),
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    // Automatically clear the unread notification badge when user opens Alerts
+    _shoppingRepo.markAllNotificationsAsRead();
+  }
 
   List<_AlertItemData> get _filteredAlerts {
     if (_selectedFilter == 'All') return _allAlerts;
@@ -75,6 +87,24 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
     return '${diff.inDays}d ago';
   }
 
+  Future<void> _restockItem(String itemName) async {
+    await _shoppingRepo.addShoppingItem(
+      ShoppingItem(
+        id: '',
+        name: itemName,
+        quantity: 1,
+        unit: 'pack',
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$itemName added to Shopping List!'),
+        backgroundColor: AppColors.primary,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -85,6 +115,7 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Top AppBar
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -102,18 +133,31 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const Text('Alerts', style: AppTextStyles.h2),
-                  IconButton(
-                    onPressed: () {},
-                    icon: const Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: AppColors.textPrimary,
+                  const Text('Alerts & Activity', style: AppTextStyles.h2),
+                  TextButton(
+                    onPressed: () {
+                      _shoppingRepo.markAllNotificationsAsRead();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('All notifications marked as read'),
+                          backgroundColor: AppColors.primary,
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Mark read',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
+
+              // Filter Chips
               SizedBox(
                 height: 36,
                 child: ListView.separated(
@@ -161,36 +205,41 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+
+              // Modernized Alert Cards with "+ Restock" Action Button
               ..._filteredAlerts.map(
                     (alert) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Container(
-                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(18),
+                      border: Border(
+                        left: BorderSide(color: alert.accentColor, width: 5),
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.02),
+                          color: Colors.black.withValues(alpha: 0.03),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
                       ],
                     ),
+                    padding: const EdgeInsets.all(14),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Container(
-                          width: 42,
-                          height: 42,
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
-                            color: alert.iconBoxColor,
+                            color: alert.badgeBgColor,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             alert.icon,
-                            color: Colors.white,
-                            size: 22,
+                            color: alert.accentColor,
+                            size: 24,
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -198,47 +247,78 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                alert.title,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
+                              Row(
+                                children: [
+                                  Text(
+                                    alert.title,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '• ${alert.timeAgo}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textHint,
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 alert.line1,
                                 style: const TextStyle(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w600,
                                   color: AppColors.textPrimary,
                                 ),
                               ),
                               Text(
                                 alert.line2,
                                 style: const TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 12,
                                   color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                alert.timeAgo,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppColors.textHint,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const Padding(
-                          padding: EdgeInsets.only(top: 14),
-                          child: Icon(
-                            Icons.chevron_right_rounded,
-                            color: AppColors.textHint,
-                            size: 20,
+                        const SizedBox(width: 8),
+                        // Quick Restock Action Button
+                        InkWell(
+                          onTap: () => _restockItem(alert.itemName),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.softGreenBg,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(
+                                  Icons.add_shopping_cart_rounded,
+                                  size: 15,
+                                  color: AppColors.primary,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Restock',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -246,16 +326,31 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              const Text(
-                'Recent Activity',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
+
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: const [
+                  Text(
+                    'Family Activity Feed',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    'Real-time updates',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
+
+              // Real-time Family Activity Card
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -272,8 +367,8 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
                       .snapshots(),
                   builder: (context, snapshot) {
                     final docs = snapshot.data?.docs ?? [];
+                    final currentUid = ShoppingRepository.currentUserId;
 
-                    // Sort newest first locally so no Firestore composite index is required
                     final sortedDocs = List<QueryDocumentSnapshot>.from(docs)
                       ..sort((a, b) {
                         final tA = (a.data()
@@ -284,50 +379,46 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
                         return tB.compareTo(tA);
                       });
 
-                    return Column(
-                      children: [
-                        ...sortedDocs.map((doc) {
-                          final data = doc.data() as Map<String, dynamic>;
-                          return Column(
-                            children: [
-                              _ActivityTile(
-                                userName: data['senderName'] ?? 'Member',
-                                actionText: data['actionText'] ?? ' bought ',
-                                itemName: data['itemName'] ?? 'Item',
-                                suffixText: data['suffixText'] ?? '',
-                                timeAgo: _formatTimeAgo(
-                                  data['createdAt'] as Timestamp?,
-                                ),
-                                avatarColor: const Color(0xFF43A047),
-                                avatarIcon: Icons.shopping_bag_rounded,
-                              ),
-                              const Divider(
-                                color: AppColors.divider,
-                                height: 22,
-                              ),
-                            ],
-                          );
-                        }),
-                        const _ActivityTile(
-                          userName: 'Ahmed',
-                          actionText: ' added ',
-                          itemName: 'Tomatoes',
-                          suffixText: '',
-                          timeAgo: '2 hours ago',
-                          avatarColor: Color(0xFF43A047),
-                          avatarIcon: Icons.person_3_rounded,
+                    if (sortedDocs.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(
+                          child: Text(
+                            'No family purchases recorded yet.',
+                            style: TextStyle(color: AppColors.textSecondary),
+                          ),
                         ),
-                        const Divider(color: AppColors.divider, height: 22),
-                        const _ActivityTile(
-                          userName: 'Sara',
-                          actionText: ' updated ',
-                          itemName: 'Milk',
-                          suffixText: ' quantity',
-                          timeAgo: '5 hours ago',
-                          avatarColor: Color(0xFFE53935),
-                          avatarIcon: Icons.person_2_rounded,
-                        ),
-                      ],
+                      );
+                    }
+
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: sortedDocs.length,
+                      separatorBuilder: (_, __) => const Divider(
+                        color: AppColors.divider,
+                        height: 20,
+                      ),
+                      itemBuilder: (context, index) {
+                        final data =
+                        sortedDocs[index].data() as Map<String, dynamic>;
+                        final readBy =
+                        List<String>.from(data['readBy'] ?? []);
+                        final isUnread = !readBy.contains(currentUid);
+
+                        return _ActivityTile(
+                          userName: data['senderName'] ?? 'Member',
+                          actionText: data['actionText'] ?? ' bought ',
+                          itemName: data['itemName'] ?? 'Item',
+                          suffixText: data['suffixText'] ?? '',
+                          timeAgo: _formatTimeAgo(
+                            data['createdAt'] as Timestamp?,
+                          ),
+                          avatarColor: const Color(0xFF43A047),
+                          avatarIcon: Icons.shopping_bag_rounded,
+                          isUnread: isUnread,
+                        );
+                      },
                     );
                   },
                 ),
@@ -342,23 +433,25 @@ class _AlertsActivityScreenState extends State<AlertsActivityScreen> {
 
 class _AlertItemData {
   final String category;
+  final String itemName;
   final String title;
   final String line1;
   final String line2;
   final String timeAgo;
   final IconData icon;
-  final Color iconBoxColor;
-  final Color cardBgColor;
+  final Color accentColor;
+  final Color badgeBgColor;
 
   const _AlertItemData({
     required this.category,
+    required this.itemName,
     required this.title,
     required this.line1,
     required this.line2,
     required this.timeAgo,
     required this.icon,
-    required this.iconBoxColor,
-    required this.cardBgColor,
+    required this.accentColor,
+    required this.badgeBgColor,
   });
 }
 
@@ -370,6 +463,7 @@ class _ActivityTile extends StatelessWidget {
   final String timeAgo;
   final Color avatarColor;
   final IconData avatarIcon;
+  final bool isUnread;
 
   const _ActivityTile({
     required this.userName,
@@ -379,6 +473,7 @@ class _ActivityTile extends StatelessWidget {
     required this.timeAgo,
     required this.avatarColor,
     required this.avatarIcon,
+    this.isUnread = false,
   });
 
   @override
@@ -404,12 +499,15 @@ class _ActivityTile extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: userName,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     TextSpan(text: actionText),
                     TextSpan(
                       text: itemName,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
                     ),
                     TextSpan(text: suffixText),
                   ],
@@ -426,10 +524,20 @@ class _ActivityTile extends StatelessWidget {
             ],
           ),
         ),
+        if (isUnread)
+          Container(
+            width: 8,
+            height: 8,
+            margin: const EdgeInsets.only(right: 6),
+            decoration: const BoxDecoration(
+              color: Color(0xFFDC2626),
+              shape: BoxShape.circle,
+            ),
+          ),
         const Icon(
-          Icons.chevron_right_rounded,
-          color: AppColors.textHint,
-          size: 20,
+          Icons.check_circle_outline_rounded,
+          color: AppColors.primary,
+          size: 18,
         ),
       ],
     );

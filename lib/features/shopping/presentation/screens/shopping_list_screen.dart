@@ -4,6 +4,7 @@ import '../../../../app/theme/app_text_styles.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../data/shopping_repository.dart';
 import '../../domain/models/shopping_item.dart';
+import '../widgets/add_shopping_item_sheet.dart';
 
 class ShoppingListScreen extends StatefulWidget {
   final VoidCallback? onBackToHome;
@@ -20,6 +21,7 @@ class ShoppingListScreen extends StatefulWidget {
 class _ShoppingListScreenState extends State<ShoppingListScreen> {
   final TextEditingController _addItemController = TextEditingController();
   final ShoppingRepository _repository = ShoppingRepository();
+  String _selectedFilter = 'All';
 
   @override
   void initState() {
@@ -33,19 +35,42 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     super.dispose();
   }
 
-  Future<void> _addNewItem() async {
+  Future<void> _handlePlusButton() async {
     final text = _addItemController.text.trim();
-    if (text.isEmpty) return;
-
-    _addItemController.clear();
-    await _repository.addShoppingItem(
-      ShoppingItem(
-        id: '',
-        name: text,
-        quantity: 1,
-        unit: 'piece',
-      ),
-    );
+    if (text.isNotEmpty) {
+      _addItemController.clear();
+      await _repository.addShoppingItem(
+        ShoppingItem(
+          id: '',
+          name: text,
+          quantity: 1,
+          unit: 'piece',
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('"$text" added to shopping list!'),
+          backgroundColor: AppColors.primary,
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    } else {
+      // Open detailed bottom sheet to pick name, quantity, and unit
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (_) => AddShoppingItemSheet(
+          onItemAdded: (newItem) async {
+            await _repository.addShoppingItem(newItem);
+          },
+        ),
+      );
+    }
   }
 
   String _getEmojiForName(String name) {
@@ -55,6 +80,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     if (lower.contains('egg')) return '🥚';
     if (lower.contains('chicken') || lower.contains('meat')) return '🍗';
     if (lower.contains('tomato')) return '🍅';
+    if (lower.contains('cheese')) return '🧀';
+    if (lower.contains('apple') || lower.contains('fruit')) return '🍎';
     return '🛒';
   }
 
@@ -119,7 +146,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   ),
                   child: Column(
                     children: [
-                      // Add Item Input Row + Green Plus Button
+                      // Add Item Input Row + Working Green Plus Button
                       Row(
                         children: [
                           Expanded(
@@ -135,17 +162,19 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                               child: Row(
                                 children: [
                                   const Icon(
-                                    Icons.search_rounded,
+                                    Icons.add_shopping_cart_rounded,
                                     color: AppColors.textHint,
-                                    size: 20,
+                                    size: 19,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: TextField(
                                       controller: _addItemController,
-                                      onSubmitted: (_) => _addNewItem(),
+                                      textInputAction: TextInputAction.done,
+                                      onSubmitted: (_) => _handlePlusButton(),
                                       decoration: const InputDecoration(
-                                        hintText: 'Add item...',
+                                        hintText:
+                                        'Quick add item or tap + for details...',
                                         hintStyle: TextStyle(
                                           fontSize: 13.5,
                                           color: AppColors.textHint,
@@ -160,26 +189,63 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          InkWell(
-                            onTap: _addNewItem,
+                          Material(
+                            color: AppColors.primary,
                             borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: AppColors.primary,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(
-                                Icons.add_rounded,
-                                color: Colors.white,
-                                size: 24,
+                            child: InkWell(
+                              onTap: _handlePlusButton,
+                              borderRadius: BorderRadius.circular(12),
+                              child: const SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Icon(
+                                  Icons.add_rounded,
+                                  color: Colors.white,
+                                  size: 24,
+                                ),
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
+
+                      // Filter Pills (All / To Buy / Purchased)
+                      Row(
+                        children: ['All', 'To Buy', 'Purchased'].map((filter) {
+                          final isSelected = _selectedFilter == filter;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              onTap: () =>
+                                  setState(() => _selectedFilter = filter),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : AppColors.scaffoldBg,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  filter,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
 
                       // Shopping Items List from Firestore
                       Expanded(
@@ -193,15 +259,35 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                               );
                             }
 
-                            final items = snapshot.data ?? [];
+                            final allItems = snapshot.data ?? [];
+                            final items = allItems.where((item) {
+                              if (_selectedFilter == 'To Buy') {
+                                return !item.isBought;
+                              }
+                              if (_selectedFilter == 'Purchased') {
+                                return item.isBought;
+                              }
+                              return true;
+                            }).toList();
 
                             if (items.isEmpty) {
-                              return const Center(
-                                child: Text(
-                                  'No items in shopping list',
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary,
-                                  ),
+                              return Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: const [
+                                    Icon(
+                                      Icons.shopping_basket_outlined,
+                                      size: 42,
+                                      color: AppColors.textHint,
+                                    ),
+                                    SizedBox(height: 8),
+                                    Text(
+                                      'No items in this list',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               );
                             }
@@ -223,7 +309,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                     const EdgeInsets.symmetric(vertical: 4),
                                     child: Row(
                                       children: [
-                                        // Custom Checkbox matching UI
                                         GestureDetector(
                                           onTap: () => _repository
                                               .toggleItemBoughtStatus(item),
@@ -253,13 +338,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-
-                                        // Item Emoji Box
                                         Container(
                                           width: 44,
                                           height: 44,
                                           decoration: BoxDecoration(
-                                            color: _getBgColorForName(item.name),
+                                            color:
+                                            _getBgColorForName(item.name),
                                             borderRadius:
                                             BorderRadius.circular(12),
                                           ),
@@ -272,8 +356,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-
-                                        // Item Name & Quantity
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
@@ -298,17 +380,19 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                                         null
                                                     ? '${item.formattedQuantity} • Bought by ${item.boughtByUserName}'
                                                     : item.formattedQuantity,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 12.5,
-                                                  color:
-                                                  AppColors.textSecondary,
+                                                  fontWeight: item.isBought
+                                                      ? FontWeight.w600
+                                                      : FontWeight.normal,
+                                                  color: item.isBought
+                                                      ? AppColors.primary
+                                                      : AppColors.textSecondary,
                                                 ),
                                               ),
                                             ],
                                           ),
                                         ),
-
-                                        // Drag / Action Handle Icon
                                         PopupMenuButton<String>(
                                           icon: const Icon(
                                             Icons.dehaze_rounded,
@@ -339,14 +423,19 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Add to Inventory Button
+                      // Move Purchased Items to Inventory Button
                       PrimaryButton(
-                        text: 'Add to Inventory',
-                        onPressed: () {
+                        text: 'Move Purchased to Inventory',
+                        onPressed: () async {
+                          final count =
+                          await _repository.moveBoughtItemsToInventory();
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text(
-                                'Purchased items synced with household inventory!',
+                                count > 0
+                                    ? '$count purchased item(s) moved to your Fridge Inventory!'
+                                    : 'Check off purchased items first to move them to Inventory.',
                               ),
                               backgroundColor: AppColors.primary,
                             ),

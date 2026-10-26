@@ -27,7 +27,56 @@ class ShoppingRepository {
     });
   }
 
-  /// 2. Seed initial items for a newly created household if empty
+  /// 2. Stream unread notifications count for the badge (1, 2, 3...)
+  Stream<int> getUnreadNotificationsCountStream() {
+    final uid = currentUserId;
+    return _firestore
+        .collection('notifications')
+        .where('householdId', isEqualTo: currentHouseholdId)
+        .snapshots()
+        .map((snapshot) {
+      int unread = 0;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final senderId = data['senderId'] as String?;
+        final readBy = List<String>.from(data['readBy'] ?? []);
+        // Count notifications sent by other family members that current user hasn't read yet
+        if (senderId != uid && !readBy.contains(uid)) {
+          unread++;
+        }
+      }
+      return unread;
+    });
+  }
+
+  /// 3. Mark all household notifications as read by current user
+  Future<void> markAllNotificationsAsRead() async {
+    final uid = currentUserId;
+    final snapshot = await _firestore
+        .collection('notifications')
+        .where('householdId', isEqualTo: currentHouseholdId)
+        .get();
+
+    final batch = _firestore.batch();
+    bool hasUpdates = false;
+
+    for (final doc in snapshot.docs) {
+      final data = doc.data();
+      final readBy = List<String>.from(data['readBy'] ?? []);
+      if (!readBy.contains(uid)) {
+        batch.update(doc.reference, {
+          'readBy': FieldValue.arrayUnion([uid]),
+        });
+        hasUpdates = true;
+      }
+    }
+
+    if (hasUpdates) {
+      await batch.commit();
+    }
+  }
+
+  /// 4. Seed initial items for a newly created household if empty
   Future<void> seedDefaultItemsIfNeeded() async {
     final snapshot = await _firestore
         .collection('shopping_items')
@@ -88,7 +137,7 @@ class ShoppingRepository {
     await batch.commit();
   }
 
-  /// 3. Add a new shopping item
+  /// 5. Add a new shopping item
   Future<void> addShoppingItem(ShoppingItem item) async {
     final docRef = _firestore.collection('shopping_items').doc();
     final data = item.toMap();
@@ -97,12 +146,30 @@ class ShoppingRepository {
     await docRef.set(data);
   }
 
-  /// 4. Remove an item from the shopping list
+  /// 6. Remove an item from the shopping list
   Future<void> deleteShoppingItem(String itemId) async {
     await _firestore.collection('shopping_items').doc(itemId).delete();
   }
 
-  /// 5. Toggle item bought status & send notification to other household members
+  /// 7. Clear all bought items when moved to inventory
+  Future<int> moveBoughtItemsToInventory() async {
+    final snapshot = await _firestore
+        .collection('shopping_items')
+        .where('householdId', isEqualTo: currentHouseholdId)
+        .where('isBought', isEqualTo: true)
+        .get();
+
+    if (snapshot.docs.isEmpty) return 0;
+
+    final batch = _firestore.batch();
+    for (final doc in snapshot.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
+    return snapshot.docs.length;
+  }
+
+  /// 8. Toggle item bought status & send notification to other household members
   Future<void> toggleItemBoughtStatus(ShoppingItem item) async {
     final newStatus = !item.isBought;
     final batch = _firestore.batch();
@@ -128,6 +195,7 @@ class ShoppingRepository {
         'title': 'Item Purchased!',
         'body':
         '$currentUserName bought ${item.name} (${item.formattedQuantity})',
+        'readBy': [currentUserId],
         'createdAt': FieldValue.serverTimestamp(),
       });
     }
