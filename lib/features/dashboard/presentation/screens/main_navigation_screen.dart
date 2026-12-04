@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../app/router.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../auth/data/auth_repository.dart';
 import '../../../inventory/presentation/screens/fridge_inventory_screen.dart';
 import '../../../notifications/presentation/screens/alerts_activity_screen.dart';
+import '../../../profile/presentation/screens/admin_users_screen.dart';
 import '../../../profile/presentation/screens/profile_settings_screen.dart';
-import '../../../shopping/presentation/screens/shopping_list_screen.dart';
+import '../../../shopping/presentation/screens/customer_orders_screen.dart';
 import 'home_dashboard_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -36,7 +38,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> tabs = [
+    final isAdmin = AuthRepository.instance.isAdmin;
+
+    final List<Widget> tabs = isAdmin
+        ? [
       HomeDashboardScreen(
         onSwitchTab: _switchTab,
         onAddItemTap: () {
@@ -46,14 +51,67 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       FridgeInventoryScreen(
         onBackToHome: () => _switchTab(0),
       ),
-      ShoppingListScreen(
-        onBackToHome: () => _switchTab(0),
-      ),
       AlertsActivityScreen(
         onBackToHome: () => _switchTab(0),
       ),
+      const AdminUsersScreen(),
       ProfileSettingsScreen(
         onBackToHome: () => _switchTab(0),
+      ),
+    ]
+        : [
+      const FridgeInventoryScreen(),
+      const CustomerOrdersScreen(),
+      const ProfileSettingsScreen(),
+    ];
+
+    if (_currentIndex >= tabs.length) {
+      _currentIndex = 0;
+    }
+
+    final List<BottomNavigationBarItem> navItems = isAdmin
+        ? const [
+      BottomNavigationBarItem(
+        icon: Icon(Icons.dashboard_outlined),
+        activeIcon: Icon(Icons.dashboard_rounded),
+        label: 'Dashboard',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.inventory_2_outlined),
+        activeIcon: Icon(Icons.inventory_2_rounded),
+        label: 'Products',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.notifications_none_rounded),
+        activeIcon: Icon(Icons.notifications_rounded),
+        label: 'Alerts',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.people_outline_rounded),
+        activeIcon: Icon(Icons.people_rounded),
+        label: 'Users',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.person_outline_rounded),
+        activeIcon: Icon(Icons.person_rounded),
+        label: 'Admin',
+      ),
+    ]
+        : const [
+      BottomNavigationBarItem(
+        icon: Icon(Icons.storefront_outlined),
+        activeIcon: Icon(Icons.storefront_rounded),
+        label: 'Fridge Shop',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.receipt_long_outlined),
+        activeIcon: Icon(Icons.receipt_long_rounded),
+        label: 'My Orders',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.person_outline_rounded),
+        activeIcon: Icon(Icons.person_rounded),
+        label: 'Profile',
       ),
     ];
 
@@ -89,33 +147,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             fontSize: 11.5,
             fontWeight: FontWeight.w500,
           ),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.inventory_2_outlined),
-              activeIcon: Icon(Icons.inventory_2_rounded),
-              label: 'Inventory',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.shopping_cart_outlined),
-              activeIcon: Icon(Icons.shopping_cart_rounded),
-              label: 'Shopping',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.notifications_none_rounded),
-              activeIcon: Icon(Icons.notifications_rounded),
-              label: 'Alerts',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.more_horiz_rounded),
-              activeIcon: Icon(Icons.more_horiz_rounded),
-              label: 'More',
-            ),
-          ],
+          items: navItems,
         ),
       ),
     );

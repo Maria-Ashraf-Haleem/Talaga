@@ -30,14 +30,9 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     try {
-      final hasHousehold =
       await AuthRepository.instance.loadCurrentUserSession();
       if (!mounted) return;
-      if (hasHousehold) {
-        Navigator.pushReplacementNamed(context, AppRouter.mainLayout);
-      } else {
-        Navigator.pushReplacementNamed(context, AppRouter.createHome);
-      }
+      Navigator.pushReplacementNamed(context, AppRouter.mainLayout);
     } catch (_) {
       if (!mounted) return;
       Navigator.pushReplacementNamed(context, AppRouter.login);
@@ -49,7 +44,6 @@ class _SplashScreenState extends State<SplashScreen> {
     _timer?.cancel();
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(

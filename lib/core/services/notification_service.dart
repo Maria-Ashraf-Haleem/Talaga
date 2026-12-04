@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+typedef AlertPayload = Map<String, String>;
+
 class NotificationService {
   static final NotificationService instance = NotificationService._internal();
   NotificationService._internal();
@@ -13,17 +15,13 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _localNotifications =
   FlutterLocalNotificationsPlugin();
 
-  StreamSubscription<QuerySnapshot>? _purchaseSubscription;
-  String? _activeHouseholdId;
+  StreamSubscription<QuerySnapshot>? _salesSubscription;
 
-  // Stream to show in-app banner & play sound on Web/Mobile when a notification arrives
-  final StreamController<Map<String, String>> _inAppAlertController =
-  StreamController<Map<String, String>>.broadcast();
+  final StreamController<AlertPayload> _inAppAlertController =
+  StreamController<AlertPayload>.broadcast();
 
-  Stream<Map<String, String>> get inAppAlertStream =>
-      _inAppAlertController.stream;
+  Stream<AlertPayload> get inAppAlertStream => _inAppAlertController.stream;
 
-  /// 1. Initialize notifications on app startup
   Future<void> init() async {
     try {
       await _fcm.requestPermission(
@@ -49,34 +47,29 @@ class NotificationService {
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         if (message.notification != null) {
           showLocalNotification(
-            title: message.notification!.title ?? 'Talaga',
+            title: message.notification!.title ?? 'Talaga Admin',
             body: message.notification!.body ?? '',
           );
         }
       });
-    } catch (_) {
-      // Ignore platform-specific init errors on unsupported desktop/web environments
-    }
+    } catch (_) {}
   }
 
-  /// 2. Display local push notification & play alert sound
   Future<void> showLocalNotification({
     required String title,
     required String body,
   }) async {
-    // Play system alert sound & haptic feedback
     await SystemSound.play(SystemSoundType.alert);
     await HapticFeedback.mediumImpact();
 
-    // Emit event for in-app popup banner (works on Web & Mobile)
     _inAppAlertController.add({'title': title, 'body': body});
 
     if (kIsWeb) return;
 
     const androidDetails = AndroidNotificationDetails(
-      'talaga_household_channel',
-      'Household Updates',
-      channelDescription: 'Notifications when a family member buys an item',
+      'talaga_admin_sales_channel',
+      'Admin Sales & Stock Alerts',
+      channelDescription: 'Notifications for new purchases and low stock',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
@@ -95,23 +88,13 @@ class NotificationService {
     );
   }
 
-  /// 3. Listen to household purchases in real-time and notify other members
-  void listenToHouseholdPurchases({
-    required String householdId,
-    required String currentUserId,
-  }) {
-    if (_activeHouseholdId == householdId && _purchaseSubscription != null) {
-      return;
-    }
-
-    _purchaseSubscription?.cancel();
-    _activeHouseholdId = householdId;
+  void listenToSalesForAdmin() {
+    if (_salesSubscription != null) return;
 
     final startTime = Timestamp.now();
 
-    _purchaseSubscription = FirebaseFirestore.instance
+    _salesSubscription = FirebaseFirestore.instance
         .collection('notifications')
-        .where('householdId', isEqualTo: householdId)
         .where('createdAt', isGreaterThan: startTime)
         .snapshots()
         .listen((snapshot) {
@@ -120,21 +103,17 @@ class NotificationService {
           final data = change.doc.data();
           if (data == null) continue;
 
-          if (data['senderId'] != currentUserId) {
-            showLocalNotification(
-              title: data['title'] ?? 'Shopping List Updated',
-              body: data['body'] ?? 'A household item was marked as bought.',
-            );
-          }
+          showLocalNotification(
+            title: data['title'] ?? 'New Sale!',
+            body: data['body'] ?? 'A customer just purchased from the fridge.',
+          );
         }
       }
     });
   }
 
-  /// 4. Stop listening when user signs out
   void stopListening() {
-    _purchaseSubscription?.cancel();
-    _purchaseSubscription = null;
-    _activeHouseholdId = null;
+    _salesSubscription?.cancel();
+    _salesSubscription = null;
   }
 }

@@ -5,8 +5,7 @@ import '../domain/models/shopping_item.dart';
 class ShoppingRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  static String get currentHouseholdId =>
-      AuthRepository.instance.currentHouseholdId ?? 'default_home';
+  static String get currentHouseholdId => 'talaga_street_fridge';
 
   static String get currentUserId =>
       AuthRepository.instance.currentUserId ?? 'unknown_user';

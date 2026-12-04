@@ -1,10 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../../../app/router.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_styles.dart';
 import '../../../auth/data/auth_repository.dart';
-import '../../../household/data/household_repository.dart';
 
 class ProfileSettingsScreen extends StatefulWidget {
   final VoidCallback? onBackToHome;
@@ -19,57 +17,35 @@ class ProfileSettingsScreen extends StatefulWidget {
 }
 
 class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
-  bool _pushNotifications = true;
-  bool _expiryReminders = true;
+  bool _salesAlerts = true;
   bool _lowStockAlerts = true;
 
   @override
   Widget build(BuildContext context) {
     final userName = AuthRepository.instance.currentUserName ??
         AuthRepository.instance.currentUser?.displayName ??
-        'Member';
+        'User';
     final userEmail = AuthRepository.instance.currentUserEmail ??
         AuthRepository.instance.currentUser?.email ??
         '';
+    final isAdmin = AuthRepository.instance.isAdmin;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () {
-                      if (widget.onBackToHome != null) {
-                        widget.onBackToHome!();
-                      } else if (Navigator.canPop(context)) {
-                        Navigator.pop(context);
-                      }
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: 18,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const Expanded(
-                    child: Center(
-                      child: Text(
-                        'Profile & Settings',
-                        style: AppTextStyles.h2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 40),
-                ],
+              const Center(
+                child: Text('Profile & Settings', style: AppTextStyles.h2),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
+
+              // User Card with Role Badge
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
@@ -77,11 +53,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 24,
+                      radius: 26,
                       backgroundColor:
                       AppColors.primary.withValues(alpha: 0.15),
-                      child: const Icon(
-                        Icons.person_rounded,
+                      child: Icon(
+                        isAdmin
+                            ? Icons.admin_panel_settings_rounded
+                            : Icons.person_rounded,
                         size: 28,
                         color: AppColors.primary,
                       ),
@@ -91,15 +69,38 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            userName,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
+                          Row(
+                            children: [
+                              Text(
+                                userName,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softGreenBg,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  isAdmin ? 'Admin' : 'Customer',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
                             userEmail,
                             style: const TextStyle(
@@ -110,64 +111,75 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: AppColors.textHint,
-                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-              const _SectionHeader('Home & Members'),
-              const SizedBox(height: 8),
-              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                stream:
-                HouseholdRepository.instance.getCurrentHouseholdStream(),
-                builder: (context, snapshot) {
-                  final data = snapshot.data?.data();
-                  final homeName =
-                      (data?['homeName'] as String?) ?? 'Family Home';
-                  final memberIds = (data?['memberIds'] as List?) ?? [];
-                  final memberCount =
-                  memberIds.isEmpty ? 1 : memberIds.length;
 
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      children: [
-                        _SettingsNavTile(
-                          icon: Icons.home_outlined,
-                          title: 'My Home',
-                          subtitle: homeName,
-                          onTap: () {
-                            Navigator.pushNamed(
-                              context,
-                              AppRouter.inviteMembers,
-                            );
-                          },
+              if (isAdmin) ...[
+                const SizedBox(height: 18),
+                const Text(
+                  'Admin Notifications',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        secondary: const Icon(
+                          Icons.notifications_active_outlined,
+                          color: AppColors.primary,
                         ),
-                        const Divider(color: AppColors.divider, height: 1),
-                        _SettingsNavTile(
-                          icon: Icons.person_add_alt_1_outlined,
-                          title: 'Manage Members',
-                          subtitle: '$memberCount member(s)',
-                          onTap: () {
-                            Navigator.pushNamed(
-                              context,
-                              AppRouter.familyMembers,
-                            );
-                          },
+                        title: const Text(
+                          'Instant Sale Alerts',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                        value: _salesAlerts,
+                        activeTrackColor: AppColors.primary,
+                        onChanged: (v) => setState(() => _salesAlerts = v),
+                      ),
+                      const Divider(color: AppColors.divider, height: 1),
+                      SwitchListTile(
+                        secondary: const Icon(
+                          Icons.inventory_2_outlined,
+                          color: AppColors.primary,
+                        ),
+                        title: const Text(
+                          'Low Stock Alerts',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        value: _lowStockAlerts,
+                        activeTrackColor: AppColors.primary,
+                        onChanged: (v) => setState(() => _lowStockAlerts = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               const SizedBox(height: 18),
-              const _SectionHeader('Notifications'),
+              const Text(
+                'Account',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               const SizedBox(height: 8),
               Container(
                 decoration: BoxDecoration(
@@ -176,49 +188,37 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                 ),
                 child: Column(
                   children: [
-                    _SettingsSwitchTile(
-                      icon: Icons.notifications_none_rounded,
-                      title: 'Push Notifications',
-                      value: _pushNotifications,
-                      onChanged: (val) =>
-                          setState(() => _pushNotifications = val),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.language_rounded,
+                        color: AppColors.primary,
+                      ),
+                      title: const Text(
+                        'Language',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      trailing: const Text(
+                        'English',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
                     ),
                     const Divider(color: AppColors.divider, height: 1),
-                    _SettingsSwitchTile(
-                      icon: Icons.access_time_rounded,
-                      title: 'Expiry Reminders',
-                      value: _expiryReminders,
-                      onChanged: (val) =>
-                          setState(() => _expiryReminders = val),
-                    ),
-                    const Divider(color: AppColors.divider, height: 1),
-                    _SettingsSwitchTile(
-                      icon: Icons.inventory_2_outlined,
-                      title: 'Low Stock Alerts',
-                      value: _lowStockAlerts,
-                      onChanged: (val) => setState(() => _lowStockAlerts = val),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              const _SectionHeader('App'),
-              const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  children: [
-                    _SettingsNavTile(
-                      icon: Icons.language_rounded,
-                      title: 'Language',
-                      trailingText: 'English',
-                      onTap: () {},
-                    ),
-                    const Divider(color: AppColors.divider, height: 1),
-                    InkWell(
+                    ListTile(
+                      leading: const Icon(
+                        Icons.logout_rounded,
+                        color: AppColors.danger,
+                      ),
+                      title: const Text(
+                        'Logout',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.danger,
+                        ),
+                      ),
                       onTap: () async {
                         await AuthRepository.instance.signOut();
                         if (!context.mounted) return;
@@ -228,177 +228,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                               (route) => false,
                         );
                       },
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(18),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          children: const [
-                            Icon(
-                              Icons.logout_rounded,
-                              color: AppColors.danger,
-                              size: 20,
-                            ),
-                            SizedBox(width: 12),
-                            Text(
-                              'Logout',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.danger,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  const _SectionHeader(this.title);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsNavTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final String? trailingText;
-  final VoidCallback onTap;
-
-  const _SettingsNavTile({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.trailingText,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.primary, size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (trailingText != null) ...[
-              Text(
-                trailingText!,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.textHint,
-              size: 20,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsSwitchTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _SettingsSwitchTile({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, color: AppColors.primary, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.primary,
-          ),
-        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_styles.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../data/product_repository.dart';
 import '../../domain/models/product_item.dart';
 
 class AddEditProductScreen extends StatefulWidget {
@@ -19,30 +20,31 @@ class AddEditProductScreen extends StatefulWidget {
 
 class _AddEditProductScreenState extends State<AddEditProductScreen> {
   late TextEditingController _nameController;
+  late TextEditingController _priceController;
   late TextEditingController _quantityController;
   late TextEditingController _minQuantityController;
   late TextEditingController _expiryController;
   late TextEditingController _notesController;
 
-  String _selectedCategory = 'Fruits';
-  String _selectedUnit = 'kg';
+  String _selectedCategory = 'Dairy';
+  String _selectedUnit = 'pack';
+  bool _isSaving = false;
 
   final List<String> _categories = const [
+    'Dairy',
+    'Beverages',
+    'Snacks',
     'Fruits',
     'Vegetables',
-    'Dairy',
-    'Meat',
-    'Grains',
-    'Beverages',
     'Other',
   ];
 
   final List<String> _units = const [
-    'kg',
-    'g',
+    'pack',
     'liter',
     'pieces',
-    'pack',
+    'kg',
+    'g',
   ];
 
   @override
@@ -50,9 +52,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     super.initState();
     final p = widget.product;
     _nameController = TextEditingController(text: p?.name ?? '');
-    _quantityController = TextEditingController(text: p?.quantity ?? '1');
+    _priceController = TextEditingController(
+      text: p != null ? p.price.toStringAsFixed(0) : '',
+    );
+    _quantityController = TextEditingController(text: p?.quantity ?? '10');
     _minQuantityController = TextEditingController(
-      text: p != null ? p.minQuantity.split(' ').first : '',
+      text: p != null ? p.minQuantity.split(' ').first : '2',
     );
     _expiryController = TextEditingController(
       text: p?.expiryDateFormatted ?? '',
@@ -70,6 +75,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _priceController.dispose();
     _quantityController.dispose();
     _minQuantityController.dispose();
     _expiryController.dispose();
@@ -81,7 +87,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: now.add(const Duration(days: 5)),
+      initialDate: now.add(const Duration(days: 7)),
       firstDate: now,
       lastDate: DateTime(now.year + 5),
     );
@@ -90,6 +96,93 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         _expiryController.text =
         '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
       });
+    }
+  }
+
+  String _getEmoji(String name, String category) {
+    final lower = name.toLowerCase();
+    if (lower.contains('milk')) return '🥛';
+    if (lower.contains('cheese')) return '🧀';
+    if (lower.contains('yogurt')) return '🥣';
+    if (lower.contains('juice') || lower.contains('mango')) return '🧃';
+    if (lower.contains('water')) return '💧';
+    if (category == 'Dairy') return '🥛';
+    if (category == 'Beverages') return '🥤';
+    if (category == 'Fruits') return '🍎';
+    return '📦';
+  }
+
+  Future<void> _saveProduct() async {
+    final name = _nameController.text.trim();
+    final price = double.tryParse(_priceController.text.trim());
+    final qty = _quantityController.text.trim();
+
+    if (name.isEmpty || price == null || qty.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter product name, valid price, and quantity.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      int daysLeft = 7;
+      if (_expiryController.text.isNotEmpty) {
+        final parsed = DateTime.tryParse(_expiryController.text);
+        if (parsed != null) {
+          daysLeft = parsed.difference(DateTime.now()).inDays;
+          if (daysLeft < 0) daysLeft = 0;
+        }
+      }
+
+      final product = ProductItem(
+        id: widget.product?.id ?? '',
+        name: name,
+        category: _selectedCategory,
+        price: price,
+        quantity: qty,
+        unit: _selectedUnit,
+        minQuantity:
+        '${_minQuantityController.text.trim().isEmpty ? '2' : _minQuantityController.text.trim()} $_selectedUnit',
+        expiryText: daysLeft == 0 ? 'Expires today' : 'Expires in $daysLeft days',
+        expiryDateFormatted: _expiryController.text.trim(),
+        daysLeft: daysLeft,
+        notes: _notesController.text.trim(),
+        emoji: _getEmoji(name, _selectedCategory),
+        bgColor: widget.product?.bgColor ?? const Color(0xFFE3F2FD),
+      );
+
+      if (widget.product == null) {
+        await ProductRepository.instance.addProduct(product);
+      } else {
+        await ProductRepository.instance.updateProduct(product);
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.product == null
+                ? 'Product added to fridge!'
+                : 'Product updated successfully!',
+          ),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -124,7 +217,21 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 40),
+                  if (isEditing)
+                    IconButton(
+                      onPressed: () async {
+                        await ProductRepository.instance
+                            .deleteProduct(widget.product!.id);
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                      },
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: AppColors.danger,
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 40),
                 ],
               ),
               const SizedBox(height: 12),
@@ -139,57 +246,54 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Add Photo Box
-                    Container(
-                      width: double.infinity,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        color: AppColors.scaffoldBg,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(
-                            Icons.camera_alt_outlined,
-                            color: AppColors.textSecondary,
-                            size: 28,
-                          ),
-                          SizedBox(height: 6),
-                          Text(
-                            'Add Photo',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
                     // Product Name
                     const _FieldLabel('Product Name'),
                     const SizedBox(height: 6),
                     CustomTextField(
-                      hintText: 'e.g. Tomatoes',
+                      hintText: 'e.g. Full Cream Milk',
                       controller: _nameController,
                     ),
                     const SizedBox(height: 14),
 
-                    // Category Dropdown
-                    const _FieldLabel('Category'),
-                    const SizedBox(height: 6),
-                    _DropdownContainer(
-                      value: _selectedCategory,
-                      items: _categories,
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _selectedCategory = val);
-                        }
-                      },
+                    // Price (EGP) & Category Row
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _FieldLabel('Price (EGP)'),
+                              const SizedBox(height: 6),
+                              CustomTextField(
+                                hintText: 'e.g. 45',
+                                keyboardType: TextInputType.number,
+                                controller: _priceController,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _FieldLabel('Category'),
+                              const SizedBox(height: 6),
+                              _DropdownContainer(
+                                value: _selectedCategory,
+                                items: _categories,
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setState(() => _selectedCategory = val);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 14),
 
@@ -201,10 +305,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const _FieldLabel('Quantity'),
+                              const _FieldLabel('Stock Quantity'),
                               const SizedBox(height: 6),
                               CustomTextField(
-                                hintText: '1',
+                                hintText: '10',
                                 keyboardType: TextInputType.number,
                                 controller: _quantityController,
                               ),
@@ -236,10 +340,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                     const SizedBox(height: 14),
 
                     // Minimum Quantity
-                    const _FieldLabel('Minimum Quantity'),
+                    const _FieldLabel('Low Stock Alert Threshold'),
                     const SizedBox(height: 6),
                     CustomTextField(
-                      hintText: 'e.g. 2',
+                      hintText: 'e.g. 3',
                       keyboardType: TextInputType.number,
                       controller: _minQuantityController,
                     ),
@@ -264,27 +368,21 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // Notes (Optional)
+                    // Notes
                     const _FieldLabel('Notes (Optional)'),
                     const SizedBox(height: 6),
                     CustomTextField(
-                      hintText: 'e.g. brand, storage place, etc.',
+                      hintText: 'e.g. brand, size, etc.',
                       controller: _notesController,
                     ),
                     const SizedBox(height: 20),
 
                     // Save Product Button
-                    PrimaryButton(
-                      text: 'Save Product',
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Product saved successfully!'),
-                            backgroundColor: AppColors.primary,
-                          ),
-                        );
-                        Navigator.pop(context);
-                      },
+                    _isSaving
+                        ? const Center(child: CircularProgressIndicator())
+                        : PrimaryButton(
+                      text: isEditing ? 'Update Product' : 'Save Product',
+                      onPressed: _saveProduct,
                     ),
                   ],
                 ),

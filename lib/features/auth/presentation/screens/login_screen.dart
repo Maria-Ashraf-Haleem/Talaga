@@ -49,12 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (!mounted) return;
-
-      if (hasHousehold) {
-        Navigator.pushReplacementNamed(context, AppRouter.mainLayout);
-      } else {
-        Navigator.pushReplacementNamed(context, AppRouter.createHome);
-      }
+      Navigator.pushReplacementNamed(context, AppRouter.mainLayout);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

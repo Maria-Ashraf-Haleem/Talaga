@@ -65,7 +65,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(
         context,
-        AppRouter.createHome,
+        AppRouter.mainLayout,
             (route) => false,
       );
     } catch (e) {
